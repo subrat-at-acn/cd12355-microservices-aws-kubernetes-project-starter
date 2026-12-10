@@ -1,0 +1,29 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - echo Logging in to Amazon ECR
+      - AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+      - ECR_REGISTRY=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+      - IMAGE_TAG=1.0.$CODEBUILD_BUILD_NUMBER
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $ECR_REGISTRY
+
+  build:
+    commands:
+      - echo Building Docker image $IMAGE_TAG
+      - docker build -t $ECR_REPOSITORY_NAME:$IMAGE_TAG ./analytics
+      - docker tag $ECR_REPOSITORY_NAME:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPOSITORY_NAME:$IMAGE_TAG
+      - docker tag $ECR_REPOSITORY_NAME:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPOSITORY_NAME:latest
+
+  post_build:
+    commands:
+      - echo Pushing Docker images to Amazon ECR
+      - docker push $ECR_REGISTRY/$ECR_REPOSITORY_NAME:$IMAGE_TAG
+      - docker push $ECR_REGISTRY/$ECR_REPOSITORY_NAME:latest
+      - printf '{"ImageURI":"%s"}' $ECR_REGISTRY/$ECR_REPOSITORY_NAME:$IMAGE_TAG > imageDetail.json
+      - echo Build completed
+
+artifacts:
+  files:
+    - imageDetail.json
